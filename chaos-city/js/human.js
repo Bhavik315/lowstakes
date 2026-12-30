@@ -1,5 +1,7 @@
 // Real-proportioned people: loads a baked body, gives it skin/cloth/hair shading and a flat-driven skeleton.
 import { THREE, V } from './core.js';
+import { lamps } from './mat.js';
+import { sky } from './render.js';
 
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'armL', 'foreL', 'handL', 'fingL', 'fing2_L', 'thumbL', 'clavR', 'armR', 'foreR', 'handR', 'fingR', 'fing2_R', 'thumbR', 'thighL', 'shinL', 'footL', 'toeL', 'thighR', 'shinR', 'footR', 'toeR', 'jaw', 'eyeL', 'eyeR', 'lidL', 'lidR', 'browL', 'browR', 'lipL', 'lipR'];
 export const B = Object.fromEntries(BONES.map((n, i) => [n, i]));
@@ -26,10 +28,10 @@ export function humanMaterial(map, nmap, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: o.env ?? 1 });
   m.userData.u = { nMap: { value: nmap }, cloth: { value: new THREE.Color(o.cloth ?? '#fff') }, hurt: { value: 0 }, wet: { value: 0 } };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, m.userData.u);
+    Object.assign(s.uniforms, m.userData.u); s.uniforms.uFill = sky.fill; lamps(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mat; varying float vMat;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMat=mat;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying float vMat; uniform sampler2D nMap; uniform vec3 cloth; float gSkin; float gMat;
+varying float vMat; uniform vec3 uFill; uniform sampler2D nMap; uniform vec3 cloth; float gSkin; float gMat;
 float hN(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);} float vN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hN(i),hN(i+vec2(1,0)),f.x),mix(hN(i+vec2(0,1)),hN(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <map_fragment>', `gMat=floor(vMat+.5); gSkin=gMat<.5?1.:0.;
 vec4 tx=texture2D(map,vMapUv); diffuseColor.rgb*=tx.rgb;
@@ -42,19 +44,22 @@ if(gMat==7.){ vec2 k=vMapUv*vec2(70.,30.); float fw=clamp(1.-max(fwidth(k.x),fwi
 if(gMat==1.){ vec2 nu=vec2(vMapUv.x*1792./768.,(vMapUv.y-.25)/.75); vec3 mn=texture2D(nMap,nu).xyz*2.-1.; mn.xy*=1.1;
  vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec2 s0=dFdx(nu),s1=dFdy(nu); vec3 q1p=cross(q1,normal),q0p=cross(normal,q0); vec3 T=q1p*s0.x+q0p*s1.x,Bt=q1p*s0.y+q0p*s1.y; float dt=max(dot(T,T),dot(Bt,Bt)); float sc=dt==0.?0.:inversesqrt(dt);
  normal=normalize(T*mn.x*sc+Bt*mn.y*sc+normal*mn.z); }`)
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',
-        `vec3 irradiance = dotNL * directLight.color; if(gSkin>.5){ float nl=dot(geometryNormal,directLight.direction); vec3 w=vec3(.22,.10,.07); irradiance=pow(clamp((nl+w)/(1.+w),0.,1.),vec3(1.25))*directLight.color; }`))
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(/directSpecular \+= irradiance/g, 'directSpecular += irrS').replace('vec3 irradiance = dotNL * directLight.color;',
+        `vec3 irradiance = dotNL * directLight.color; vec3 irrS=irradiance; if(gSkin>.5){ float nl=dot(geometryNormal,directLight.direction); vec3 w=vec3(.22,.10,.07); irradiance=pow(clamp((nl+w)/(1.+w),0.,1.),vec3(1.25))*directLight.color; }`))
       .replace('#include <opaque_fragment>', `if(gSkin>.5||gMat==1.){ float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.); outgoingLight+=diffuseColor.rgb*fr*(gSkin>.5?.25:.35)*irradiance; }
+outgoingLight+=diffuseColor.rgb*uFill*(.3+.7*saturate(dot(normal,normalize(vViewPosition))));
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'human3'; return m;
+  m.customProgramCacheKey = () => 'human6'; return m;
 }
 
+// the page host serves no raw binary files, so meshes travel as base64 text inside JSON
+function bytes(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
 export async function loadHuman(id, R) {
   if (cache.has(id)) return cache.get(id);
   const job = (async () => {
     const tex = (f, srgb) => new THREE.TextureLoader().loadAsync(base + f).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
-    const [buf, map, n] = await Promise.all([fetch(base + id + '.bin').then(r => { if (!r.ok) throw Error('people/' + id); return r.arrayBuffer(); }), tex(id + '.jpg', true), tex(id + '_n.jpg', false)]);
+    const [buf, map, n] = await Promise.all([fetch(base + id + '.json').then(r => { if (!r.ok) throw Error('people/' + id); return r.json(); }).then(j => bytes(j.data)), tex(id + '.jpg', true), tex(id + '_n.jpg', false)]);
     const { g, h } = decode(buf); return { id, g, h, map, n, mat: humanMaterial(map, n) };
   })(); cache.set(id, job); return job;
 }

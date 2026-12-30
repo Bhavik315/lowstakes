@@ -19,7 +19,7 @@ export class Person {
   constructor(model, pos, o = {}) {
     Object.assign(this, { id: nextId++, model, name: o.name ?? '', cast: o.cast ?? null, kind: o.kind ?? 'ped', style: o.style ?? {}, state: 'stand', yaw: o.yaw ?? 0, size: 1, sizeT: 1, hp: 100,
       move: V(), grounded: true, phase: rand(1), stateT: 0, vel: V(), pos: V().copy(pos), face: o.face ?? 'ok', baseFace: o.face ?? 'ok', faceT: 0, talkT: 0, lookAt: null, act: null, actT: 0, idle: o.idle ?? null, hit: 0, hitK: 0,
-      held: null, heldBy: null, vehicle: null, air: 0, stun: 0, frozen: 0, invuln: 0, flung: null, float: 0, blend: 0, far: 0, tickN: 0 });
+      held: null, heldBy: null, vehicle: null, puff: 0, puffT: 0, hard: 13, air: 0, stun: 0, frozen: 0, invuln: 0, flung: null, float: 0, blend: 0, far: 0, tickN: 0 });
     this.b = buildHuman(G.models[model], { cloth: o.cloth, low: o.low }); this.mesh = this.b.mesh; this.root = this.b.root; this.tall = this.b.height;
     G.scene.add(this.mesh);
     const b = this.b.bones, r = i => b[i].userData.rest; this.leg = { hip: r(B.thighL).y, th: -r(B.shinL).y, sh: -r(B.footL).y, an: 0 };
@@ -79,6 +79,7 @@ export class Person {
   }
   dropRag() { if (!this.rag) return; for (const b of this.rag.bodies) G.world.removeRigidBody(b); this.rag = null; this.body.setEnabled(true); }
   getUp() {
+    if (!this.rag) return;
     const h = this.rag.bodies[0].translation(), hit = G.ray(V(h.x, h.y + .6, h.z), V(0, -1, 0), 4, CG.rayGround), y = hit ? h.y + .6 - hit.t : Math.max(0, h.y - .5);
     this.snap = this.b.bones.map(b => b.matrixWorld.clone());
     const q = this.rag.bodies[0].rotation(); _e.setFromQuaternion(_q.set(q.x, q.y, q.z, q.w), 'YXZ'); this.yaw = _e.y;
@@ -96,18 +97,18 @@ export class Person {
       if (pv - this.vel.length() > 5.5 && this.stateT > .08) G.onSplat?.(this, pv);
       if (this.flung) { const d = Math.hypot(t.x - this.flung.from.x, t.z - this.flung.from.z); this.flung.best = Math.max(this.flung.best, d); this.flung.peak = Math.max(this.flung.peak, t.y - this.flung.from.y); }
       this.pos.set(t.x, Math.max(0, t.y - .9), t.z);
-      const E = G.edge ?? 200; if (t.y < -8 || Math.abs(t.x) > E || Math.abs(t.z) > E) { this.dropRag(); this.teleport(clamp(t.x, -E + 10, E - 10), 1, clamp(t.z, -E + 10, E - 10)); return; }
+      if (t.y < -8 || (G.inBounds && !G.inBounds(t.x, t.z, -4))) { this.dropRag(); this.teleport(clamp(t.x, -110, 110), 1, clamp(t.z, -118, 110)); return; }
       if (!this.dead && ((this.stateT > this.ragMin && this.vel.length() < .9) || this.stateT > 7)) this.getUp();
       return;
     }
     if (this.state === 'getup' && this.stateT > .8) { this.state = 'stand'; this.blend = 0; }
-    if (this.state === 'held' || this.state === 'drive') return;
+    if (this.state === 'held' || this.state === 'drive' || this.state === 'seat') return;
     const t = this.body.translation(), lv = this.body.linvel(), hh = this.half + this.rad;
     if (this.float > 0) { this.float -= dt; const wob = Math.sin(G.time * 1.7 + this.id) * .5; this.body.setLinvel({ x: damp(lv.x, wob, 2, dt), y: damp(lv.y, (this.floatH ?? 5) - t.y > 0 ? 2.6 : 0, 3, dt), z: damp(lv.z, Math.cos(G.time * 1.3 + this.id) * .5, 2, dt) }, true); this.grounded = false; this.air = 1; this.vel.set(lv.x, lv.y, lv.z); this.pos.set(t.x, t.y - hh, t.z); if (this.float <= 0) this.onDrop?.(); return; }
     const hit = G.world.castRay(new G.R.Ray(t, { x: 0, y: -1, z: 0 }), hh + .16, true, undefined, CG.rayGround, undefined, this.body);
     const was = this.grounded; this.grounded = !!hit && lv.y < 3; this.air = this.grounded ? 0 : this.air + dt;
     if (!this.grounded) this.fall = Math.min(this.fall ?? 0, lv.y);
-    else if (!was) { const f = this.fall ?? 0; this.fall = 0; if (f < -13) { this.launch(V(lv.x * .7, Math.min(4, -f * .15), lv.z * .7), { dur: 1.0 }); G.onSplat?.(this, -f); return; } if (f < -4) { this.squash = 1; G.sfx?.('step', this.pos, .8); } }
+    else if (!was) { const f = this.fall ?? 0; this.fall = 0; if (this.slam) { this.slam = false; this.squash = 1; this.onSlam?.(-f); } else if (f < -this.hard) { this.launch(V(lv.x * .7, Math.min(4, -f * .15), lv.z * .7), { dur: 1.0 }); G.onSplat?.(this, -f); return; } if (f < -4) { this.squash = 1; G.sfx?.('step', this.pos, .8); } }
     const can = this.state === 'stand' && !(this.frozen > 0) && !this.stun, k = this.grounded ? 11 : 2.4, f = can ? 1 : 0;
     const vx = damp(lv.x, this.move.x * f, k, dt), vz = damp(lv.z, this.move.z * f, k, dt); let vy = lv.y;
     if (this.wantJump && can && (this.grounded || this.air < .1)) { vy = this.jumpV ?? 6.4; this.grounded = false; this.air = 1; this.fall = 0; }
@@ -118,7 +119,7 @@ export class Person {
 
   // ---------- per rendered frame ----------
   update(dt) {
-    const T = this.T, P = this.P; for (const k of KEYS) T[k] = 0;
+    this.puff = damp(this.puff, this.puffT, this.puffT > this.puff ? 5 : 9, dt); const T = this.T, P = this.P; for (const k of KEYS) T[k] = 0;
     const sp = Math.hypot(this.vel.x, this.vel.z), t = G.time + this.id * 1.7; let rate = 14; this.lock = true;
     if (this.state === 'stand' && sp > .35 && !(this.frozen > 0) && !this.lockYaw && this.grounded) { const y = Math.atan2(this.vel.x, this.vel.z), d = wrap(y - this.yaw); this.turn = damp(this.turn ?? 0, clamp(d * 2, -1, 1), 6, dt); this.yaw = dampAngle(this.yaw, y, lerp(8, 11, smooth(1, 5, sp)), dt); } else this.turn = damp(this.turn ?? 0, 0, 6, dt);
     if (this.faceYaw != null && this.state === 'stand') this.yaw = dampAngle(this.yaw, this.faceYaw, 12, dt);
@@ -127,7 +128,8 @@ export class Person {
     T.cx = br * .012; T.sx = .015; T.hz = sh * .035; T.sz = -sh * .03; T.lLz = .055 - sh * .02; T.lRz = .055 + sh * .02; T.lLx = -.03 - Math.max(0, sh) * .06; T.kL = .05 + Math.max(0, sh) * .13; T.lRx = -.03 - Math.max(0, -sh) * .06; T.kR = .05 + Math.max(0, -sh) * .13; T.ftL = -.02 - Math.max(0, sh) * .07; T.ftR = -.02 - Math.max(0, -sh) * .07;
     T.aLz = T.aRz = .11; T.eL = T.eR = -.24; T.gL = T.gR = .5; T.ny = Math.sin(t * .37) * .28 * (this.lookAt ? 0 : 1); T.nx = .02 + br * .01; T.lLy = .12; T.lRy = -.12;
     const inAir = !this.grounded && this.air > .12;
-    if (this.state === 'drive') { acts(T, this.vehicle?.open ? 'drive' : 'drive', t, 0, this.vehicle); this.lock = false; T.hy = 0; rate = 20; }
+    if (this.state === 'drive') { acts(T, 'drive', t, 0, this.vehicle); this.lock = false; T.hy = 0; rate = 20; }
+    else if (this.state === 'seat') { acts(T, 'sit', t, 0); T.hy = 0; this.lock = false; }
     else if (this.state === 'held' || this.float > 0) { this.lock = false; const k = this.float > 0 ? .55 : 1; T.aLx = Math.sin(t * 7 * k) * 1.1; T.aRx = Math.cos(t * 8 * k) * 1.1; T.aLz = T.aRz = 1.25; T.eL = T.eR = -.6; T.lLx = Math.sin(t * 6 * k) * .8 - .3; T.lRx = Math.cos(t * 6.4 * k) * .8 - .3; T.kL = T.kR = .7; T.cx = Math.sin(t * 2) * .2; rate = 8; if (this.faceT <= 0) this.setFace('scared', .3); }
     else if (inAir) { this.lock = false; const u = clamp(this.vel.y / 6, -1, 1); T.aLz = T.aRz = .75; T.aLx = -.5; T.aRx = -.2; T.eL = T.eR = -.7; T.lLx = -.75 + .2 * u; T.kL = 1.05; T.lRx = .15; T.kR = .6; T.ftL = T.ftR = .35; T.sx = .1; if (this.air > 1) { T.aLx = Math.sin(t * 17) * 1.5; T.aRx = Math.cos(t * 17) * 1.5; T.aLz = T.aRz = 1.1; T.lLx = Math.sin(t * 13) * .7; T.lRx = -T.lLx; if (this.faceT <= 0) this.setFace('scared', .2); } rate = 10; }
     else if (sp > .25) {
@@ -155,7 +157,7 @@ export class Person {
     rot(B.footL, P.ftL, 0, -P.lLz * .8); rot(B.footR, P.ftR, 0, P.lRz * .8); rot(B.toeL, P.toL, 0, 0); rot(B.toeR, P.toR, 0, 0);
     if (this.state !== 'rag') {
       r.scale.setScalar(s);
-      if (this.state === 'held' || this.state === 'drive') { r.position.copy(this.rootPos ?? this.pos); r.quaternion.copy(this.rootQuat ?? _q.identity()); }
+      if (this.state === 'held' || this.state === 'drive' || this.state === 'seat') { r.position.copy(this.rootPos ?? this.pos); r.quaternion.copy(this.rootQuat ?? _q.identity()); }
       else { r.position.set(this.pos.x, this.sy === undefined || Math.abs(this.sy - this.pos.y) > .5 || !this.grounded ? (this.sy = this.pos.y) : (this.sy = damp(this.sy, this.pos.y, 18, dt)), this.pos.z); this.lean.x = damp(this.lean.x, clamp((this.vel.x - this.pv.x) * .035, -.2, .2), 7, dt); this.lean.z = damp(this.lean.z, clamp((this.vel.z - this.pv.z) * .035, -.2, .2), 7, dt); this.pv.lerp(this.vel, 1 - Math.exp(-dt * 12)); r.quaternion.setFromEuler(_e.set(this.lean.z, 0, -this.lean.x, 'YXZ')).multiply(_q.setFromAxisAngle(_v.set(0, 1, 0), this.yaw)); }
       let hy = b[B.hips].userData.rest.y + P.hy;
       if (this.lock) { let lo = 0; for (const [x, z, k, f] of [[P.lLx, P.lLz, P.kL, P.ftL], [P.lRx, P.lRz, P.kR, P.ftR]]) { const a = x + P.hx, a2 = a + k, a3 = a2 + f, ank = -(Lg.th * Math.cos(a) + Lg.sh * Math.cos(a2)) * Math.cos(z), h = Math.min(-Lg.an * Math.cos(a3) + .05 * Math.sin(a3), -Lg.an * Math.cos(a3) - .11 * Math.sin(a3)); lo = Math.min(lo, ank + h); } hy = -lo - Lg.hip + P.lift + P.hy; }
@@ -171,8 +173,17 @@ export class Person {
       for (let i = 0; i < 11; i++) { const rb = this.rag.bodies[i], t = rb.translation(), q = rb.rotation(); b[RAG[i][0]].matrixWorld.compose(_p.set(t.x, t.y, t.z), _q.set(q.x, q.y, q.z, q.w), _s.setScalar(s)); }
       const par = this.b.parent; for (let i = 0; i < b.length; i++) if (!RAGB.has(i)) { b[i].updateMatrix(); b[i].matrixWorld.multiplyMatrices(b[par[i]].matrixWorld, b[i].matrix); }
     }
+    if (this.puff > .01) this.swell();
     const bs = this.mesh.boundingSphere; bs.center.setFromMatrixPosition(b[B.chest].matrixWorld); bs.radius = 1.5 * s;
   }
+  swell() { // blow the body up like a balloon: fatten each bone on its own, push the limbs out of the way
+    const b = this.b.bones, k = this.puff, s = this.size, ax = _v.setFromMatrixColumn(b[B.chest].matrixWorld, 0).normalize().clone(), S = (i, x, y, z) => b[i].matrixWorld.scale(_p2.set(1 + x * k, 1 + y * k, 1 + z * k)), mv = (l, d) => { for (const i of l) { const e = b[i].matrixWorld.elements; e[12] += ax.x * d * k * s; e[13] += ax.y * d * k * s; e[14] += ax.z * d * k * s; } };
+    for (const i of [B.hips, B.spine, B.chest]) S(i, .72, .08, 1.0); S(B.neck, .5, 0, .5); S(B.head, .16, .10, .16); for (const c of ['L', 'R']) { S(B['arm' + c], .75, 0, .75); S(B['fore' + c], .6, 0, .6); S(B['thigh' + c], .6, 0, .6); S(B['shin' + c], .45, 0, .45); }
+    mv([B.armL, B.foreL, B.handL, B.fingL, B.fing2_L, B.thumbL], .13); mv([B.armR, B.foreR, B.handR, B.fingR, B.fing2_R, B.thumbR], -.13); mv([B.thighL, B.shinL, B.footL, B.toeL], .06); mv([B.thighR, B.shinR, B.footR, B.toeR], -.06);
+  }
+  sit(x, y, z, yaw) { this.body.setEnabled(false); this.state = 'seat'; this.yaw = yaw; this.pos.set(x, y, z); (this.rootPos ??= V()).set(x, y - this.b.bones[0].userData.rest.y * this.size + .09, z); (this.rootQuat ??= new THREE.Quaternion()).setFromAxisAngle(_v.set(0, 1, 0), yaw); }
+  stand() { if (this.state !== 'seat') return; const f = this.fwd; this.teleport(this.pos.x + f.x * .75, Math.max(.16, this.pos.y - .6), this.pos.z + f.z * .75); }
+  lod() { const s = this.b.src, far = this.far > (G.lodD ?? 13); if (far === this.isLow || !s.g.userData.low) return; this.isLow = far; if (far && !s.lowG) { s.lowG = s.g.clone(); s.lowG.setIndex(s.g.userData.low); } this.mesh.geometry = far ? s.lowG : s.g; }
   faceUpdate(dt) {
     const b = this.b.bones; if (this.faceT > 0) { this.faceT -= dt; if (this.faceT <= 0) this.face = this.baseFace; }
     if (this.state === 'rag' && this.stateT > 1.2) this.face = this.dead ? 'out' : 'dizzy';
@@ -186,5 +197,5 @@ export class Person {
     this.eye[0] = damp(this.eye[0], ex, 10, dt); for (const i of [B.eyeL, B.eyeR]) b[i].rotation.set(ey, this.eye[0], 0);
     if (this.state === 'rag' || this.blend > 0) return; const hd = b[B.head]; for (let i = B.jaw; i < b.length; i++) { b[i].updateMatrix(); b[i].matrixWorld.multiplyMatrices(hd.matrixWorld, b[i].matrix); }
   }
-  dispose() { this.dropRag(); if (this.heldBy) this.release(); G.world.removeRigidBody(this.body); G.scene.remove(this.mesh); this.mesh.skeleton.dispose(); if (this.mesh.material !== this.b.src.mat) this.mesh.material.dispose(); this.gone = true; }
+  dispose() { if (this.gone) return; if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; } this.dropRag(); if (this.heldBy) this.release(); G.world.removeRigidBody(this.body); G.scene.remove(this.mesh); this.mesh.skeleton.dispose(); if (this.mesh.material !== this.b.src.mat) this.mesh.material.dispose(); this.gone = true; }
 }
