@@ -1,7 +1,7 @@
 // Keyboard + mouse, gamepad, and touch, all turned into the same handful of intentions.
 import { G, clamp } from './core.js';
 const K = new Set(), I = G.input = { mx: 0, mz: 0, run: false, lookX: 0, lookY: 0, pressed: new Set(), held: new Set(), touch: false, pad: false, steer: 0, gas: 0, tx: 0, tz: 0 };
-const KEY = { Space: 'jump', KeyF: 'grab', KeyE: 'use', KeyQ: 'power', KeyR: 'talk', KeyH: 'horn', KeyV: 'cam', KeyM: 'mute', Escape: 'pause', KeyP: 'pause', Tab: 'pause', Enter: 'skip', KeyT: 'time', KeyC: 'stroll' };
+const KEY = { Space: 'jump', KeyF: 'grab', KeyE: 'use', KeyQ: 'power', KeyR: 'talk', KeyH: 'horn', KeyV: 'cam', KeyM: 'mute', Escape: 'pause', KeyP: 'pause', Tab: 'pause', Enter: 'skip', KeyT: 'time', KeyC: 'dodge', AltLeft: 'dodge', KeyX: 'dodge', KeyG: 'dhol' };
 let el, last = null, lookT = 0;
 export function initInput(canvas) {
   el = canvas; const press = n => { I.pressed.add(n); I.held.add(n); };

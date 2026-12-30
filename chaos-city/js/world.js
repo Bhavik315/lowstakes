@@ -1,4 +1,5 @@
 // The town: a 4 x 4 grid of blocks, 58 m apart, with 14 m roads. Everything here stands still.
+import { places } from './places.js';
 import { THREE, G, V, M, Builder, CG, sr, srand, spick, clamp, groups, L } from './core.js';
 import { cityMaterial, roadMaterial, paint, boardMaterial, leafMaterial, loadArray } from './mat.js';
 import { drawSigns, drawLeaves, SHOPS } from './signs.js';
@@ -116,6 +117,7 @@ export async function buildWorld(onStep) {
   { shell = new Shell(); srand(77); for (let i = 0; i < 150; i++) { const a = sr(6.283), r = sr(185, 430), w = sr(14, 30), h = sr(16, 40) + Math.pow(sr(), 3) * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) < 168 || (z < -100 && z > -375 && x > -100 && x < 92)) continue; const of = h > 42, c = spick(PL); for (let q = 0; q < 4; q++) shell.side(q, x, z, w, w * sr(.7, 1.1), 0, h, c, of ? 2 : 1, of ? 4 : 0, sr(90)); shell.top(x, z, w, w, h, '#998', 4); } const m = shell.mesh(mats.city); m.castShadow = false; }
   // poles and wires along two sides of every street
   det = new Builder(); shell = new Shell(); srand(12); for (let i = 0; i <= N; i++) { const x = (i - N / 2) * P - 8.0; let prev = null; for (let z = -HALF - 4; z <= HALF + 4; z += 29) { const zz = z + 4 - 14.5 + 22; if (zz > HALF + 5) break; const t = pole(x, zz); if (prev) t.forEach((b, k) => wire(prev[k], b, .5 + sr(.7))); if (sr() < .8) wire(t[1], V(x - sr(3, 9), 6.5 + sr(2), zz + sr(-9, 9)), .4); if (sr() < .7) wire(t[3], V(x + 16.2, 8.2, zz + sr(-6, 6)), .8); prev = t; } }
+  places({ det, box, cyl, solid, board, solids: W.solids });
   // festival lights and flags across the plaza streets
   for (const [a, b] of [[V(-36.5, 7.6, -6), V(-21, 7.6, -6)], [V(-6, 7.6, -36.5), V(-6, 7.6, -21)], [V(-6, 7.6, -52), V(8, 7.6, -46)]]) bunting(a, b);
   { const m = new THREE.Mesh(det.build(), mats.paint); m.castShadow = true; m.receiveShadow = true; G.scene.add(m); }

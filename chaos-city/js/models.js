@@ -81,11 +81,23 @@ if(!gl_FrontFacing&&pt!=10.){ pc=vec3(.03); vr=.9; vm=0.; ve=vec3(0.); } diffuse
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vr;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vm;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=ve;'); };
     m.customProgramCacheKey = () => 'veh3'; return m; };
 }
+function scooter() { // the national animal
+  const b = new Body(), g = new Body();
+  b.box(0, .30, .02, .36, .07, .62, 1, .02); b.box(0, .345, .06, .33, .02, .5, 9, .008); // floorboard
+  loft([[-.92, .50, .60, .06], [-.86, .40, .74, .13], [-.62, .33, .79, .19], [-.36, .30, .78, .20], [-.22, .28, .74, .17], [-.17, .30, .60, .13]].map(([z, y0, y1, w]) => ({ z, s: [[w * .7, y0], [w, y0 + (y1 - y0) * .3], [w * .98, y0 + (y1 - y0) * .7], [w * .7, y1 - .01], [0, y1]] })), () => 0, b, g, 0);
+  b.box(0, .80, -.40, .30, .085, .66, 6, .04, -.03); b.box(0, .84, -.60, .27, .07, .30, 6, .035); // seat
+  loft([[.30, .30, .92, .20], [.36, .30, 1.0, .215], [.42, .32, 1.02, .19], [.47, .42, .98, .10]].map(([z, y0, y1, w]) => ({ z: z + 0, s: [[w * .55, y0], [w, y0 + (y1 - y0) * .35], [w * .95, y0 + (y1 - y0) * .75], [w * .55, y1 - .02], [0, y1]] })), () => 0, b, g, 0); // leg shield
+  b.box(0, 1.0, .40, .24, .15, .2, 0, .06, -.25); b.box(0, 1.0, .505, .16, .1, .03, 3, .02, -.2); b.box(0, 1.085, .37, .17, .03, .12, 1, .01, .5); // head
+  b.cyl(0, 1.03, .34, .014, .60, 2, 0, Math.PI / 2, 8); for (const s of [-1, 1]) { b.cyl(s * .29, 1.03, .335, .02, .12, 9, 0, Math.PI / 2, 10); b.cyl(s * .22, 1.14, .36, .006, .22, 2, 0, s * -.35, 6); b.add(new THREE.SphereGeometry(.055, 12, 8), 2, M(s * .27, 1.25, .36, 0, 0, 0, 1, .8, .3)); b.box(s * .13, .62, -.9, .07, .05, .05, 3, .015); }
+  b.box(0, .60, -.905, .14, .08, .05, 4, .02); b.box(0, .40, -.93, .2, .11, .012, 10, .004); b.cyl(0, .42, .60, .03, .5, 2, .32, 0, 10); b.box(0, .455, .63, .13, .03, .42, 0, .015); b.box(0, .36, -.62, .05, .1, .5, 1, .02); b.cyl(.15, .27, -.62, .045, .46, 2, Math.PI / 2, 0, 12); b.cyl(-.17, .15, -.02, .012, .30, 1, 0, .9, 6);
+  for (const s of [-1, 1]) b.cyl(s * .16, .66, -.86, .012, .30, 2, Math.PI / 2, 0, 6); return { body: b, glass: g };
+}
 export const TYPES = {
   hatch: { make: () => car(HATCH), L: 3.75, W: 1.66, H: 1.5, r: .30, ww: .20, ax: [1.18, -1.16], tr: .70, mass: 900, force: 5200, top: 27, seat: [.35, .60, .02], cols: ['#b8bcc0', '#a31621', '#e9e7e1', '#1c3f70', '#c98a1b', '#2d5b45', '#2a2c30'] },
   sedan: { make: () => car(SEDAN), L: 4.35, W: 1.74, H: 1.46, r: .30, ww: .21, ax: [1.36, -1.32], tr: .74, mass: 1100, force: 7200, top: 33, seat: [.36, .58, .02], cols: ['#e8e6e0', '#0f1114', '#6d1118', '#7f8a92', '#14304f'] },
   suv: { make: () => car(SUV), L: 4.15, W: 1.84, H: 1.82, r: .37, ww: .25, ax: [1.28, -1.25], tr: .78, mass: 1500, force: 10500, top: 31, seat: [.38, .74, .02], cols: ['#ece9e2', '#20382b', '#5b1a1a', '#1b1d20'] },
   jeep: { make: () => { const o = car(SUV); const b = o.body; b.box(0, 1.88, .1, 1.1, .05, .22, 1, .02); b.box(-.32, 1.95, .1, .42, .12, .18, 7, .04); b.box(.32, 1.95, .1, .42, .12, .18, 8, .04); return o; }, L: 4.15, W: 1.84, H: 1.95, r: .37, ww: .25, ax: [1.28, -1.25], tr: .78, mass: 1500, force: 12500, top: 32, seat: [.38, .74, .02], cols: ['#e6e2d6'], cop: 1 },
-  auto: { make: auto, L: 2.7, W: 1.3, H: 1.75, r: .23, ww: .13, ax: [1.08, -.86], tr: .54, trF: .16, mass: 420, force: 2300, top: 19, seat: [0, .58, .28], open: 1, three: 1, cols: ['#1f6b3a'], col2: '#e0aa1c' },
+  auto: { make: auto, L: 2.7, W: 1.3, H: 1.75, r: .23, ww: .13, ax: [1.08, -.86], tr: .54, trF: .16, mass: 420, force: 2300, top: 19, seat: [0, .58, .28], back: [[-.24, .60, -.52], [.24, .60, -.52]], open: 1, three: 1, cols: ['#1f6b3a'], col2: '#e0aa1c' },
+  scooter: { make: scooter, L: 1.78, W: .7, H: 1.12, r: .215, ww: .10, ax: [.62, -.60], tr: .13, mass: 190, force: 1500, top: 23, seat: [0, .66, -.20], back: [[0, .70, -.56], [0, .56, .22]], open: 1, two: 1, cols: ['#b3202a', '#e9e6de', '#1d4a86', '#2a2c30', '#4f8f7a', '#d9a02a', '#7d8a92'], col2: '#1b1b1d' },
   truck: { make: truck, L: 6.3, W: 2.36, H: 2.75, r: .48, ww: .3, ax: [2.2, -1.9], tr: .94, mass: 4200, force: 21000, top: 22, seat: [.5, 1.25, 2.12], cols: ['#d0561a', '#1f5f8a'], col2: '#e3b43a' },
 };

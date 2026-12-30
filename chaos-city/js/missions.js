@@ -10,6 +10,9 @@ import { person, Brain } from './brains.js';
 import { cutTo } from './player.js';
 import { slam, earn, POWERS, respawn } from './game.js';
 import { CAMPUS } from './campus.js';
+import { cricketJob, autoJob, marksJob, brawlJob, shift } from './jobs2.js';
+import { AT } from './places.js';
+import { on } from './voices.js';
 
 // ---------- little scripts: yield seconds to wait, or a function to wait until it is true ----------
 let act = null, wait = 0, until = null;
@@ -24,8 +27,8 @@ let col; function beam(dt) {
   const L = []; if (G.marker) L.push([G.marker, G.marker.r ?? 1.7, '#ffb21a', G.marker.h ?? 9]); for (const m of G.markers ?? []) L.push([m.at, 1.5, '#1fd0bd', 7]); col.forEach((m, i) => { const q = L[i]; m.visible = !!q && G.mode === 'play'; if (!q) return; m.position.set(q[0].x, (q[0].y ?? 0) + .05, q[0].z); m.scale.set(q[1], q[3], q[1]); m.material.uniforms.c.value.set(q[2]); m.material.uniforms.t.value = G.time; });
 }
 const at = (p, r = 2.2) => () => { const q = G.player; return dist2(q.pos, p) < r && !q.down && !G.over; };
-const mark = (p, o = {}) => { G.marker = p ? Object.assign(V(p.x, p.y ?? 0, p.z), o) : null; };
-const call = id => { G.sfx('ring', null, .5); G.player.vehicle || G.player.play('call', 6.5); return say(id, { pr: 5, over: 0 }); };
+export const mark = (p, o = {}) => { G.marker = p ? Object.assign(V(p.x, p.y ?? 0, p.z), o) : null; };
+const call = id => { G.sfx('ring', null, .5); G.player.vehicle || G.player.play('call', 6.5); return /^b\d/.test(id) ? say(id, { pr: 5, over: 0 }) : on('friend', id, { pr: 5, over: 0, force: 1 }); };
 
 // ---------- the trailer ----------
 export function trailer(done) {
@@ -45,20 +48,27 @@ let fadeT = null; const fadeIn = d => { fadeT = d; }; export const fadeTick = dt
 // ---------- jobs ----------
 const DONE = new Set(); let rest = 6;
 const JOBS = [
-  { id: 'samosa', name: 'The Samosa Job', at: () => V(-29.5, 0, 101), go: samosaJob }, { id: 'late', name: 'Five Minutes Away', at: () => V(24, 0, 9.5), go: lateJob, need: 'samosa' }, { id: 'wrong', name: 'Confidently Wrong', at: () => { const c = W.spots.plaza; return V(c.x + 12, 0, c.z + 11); }, go: wrongJob, need: 'late' },
+  { id: 'cricket', name: 'Gully Premier League', sub: 'One over. Tree is out', at: () => V(AT.cricket.x - 17.5, 0, AT.cricket.z), go: cricketJob, ring: 'cricket' },
+  { id: 'samosa', name: 'The Samosa Job', sub: 'Dress code: hungry', at: () => V(-29.5, 0, 101), go: samosaJob, ring: 'b1' },
+  { id: 'brawl', name: 'The Society Meeting', sub: 'Agenda: you', at: () => V(AT.brawl.x - 12, 0, AT.brawl.z - 9.5), go: brawlJob, need: 'cricket', ring: 'brawl' },
+  { id: 'auto', name: 'Auto Shift', sub: 'The meter is a philosophy', at: () => V(AT.rank.x + 3.4, 0, AT.rank.z + 4.5), go: autoJob, need: 'samosa', ring: 'auto' },
+  { id: 'marks', name: 'Results Day', sub: 'Six aunties. One market', at: () => { const c = W.spots.market; return V(c.x - 14, 0, c.z - 20.2); }, go: marksJob, need: 'brawl', ring: 'marks' },
+  { id: 'late', name: 'Five Minutes Away', sub: 'He is not five minutes away', at: () => V(24, 0, 9.5), go: lateJob, need: 'auto', ring: 'b5' },
+  { id: 'wrong', name: 'Confidently Wrong', sub: 'He has no sources', at: () => { const c = W.spots.plaza; return V(c.x + 12, 0, c.z + 11); }, go: wrongJob, need: 'late', ring: 'b8' },
 ];
 export const DONE_RESET = () => DONE.clear();
 export function loadDone(a) { for (const k of a ?? []) DONE.add(k); }
 function offer(dt) { // jobs show up on the map one after another
-  if (G.mode !== 'play' || G.over) { return; } const n = JOBS.filter(j => !DONE.has(j.id) && (!j.need || DONE.has(j.need))); G.markers = n.map(j => ({ at: j.pos ??= j.at(), j })); if (rest > 0) { rest -= dt; if (rest <= 0 && n[0]) { const j = n[0]; if (!j.told) { j.told = 1; call({ samosa: 'b1', late: 'b5', wrong: 'b8' }[j.id]); G.ui.obj(j.name, 'Go to the light when you feel like it'); mark(j.pos, { r: 1.5 }); } } }
+  if (G.mode !== 'play' || G.over) { return; } const n = JOBS.filter(j => !DONE.has(j.id) && (!j.need || DONE.has(j.need))); G.markers = n.map(j => ({ at: j.pos ??= j.at(), j })); if (rest > 0) { rest -= dt; if (rest <= 0 && n[0]) { const j = n[0]; if (!j.told) { j.told = 1; call(j.ring); G.ui.obj(j.name, 'Go to the light when you feel like it'); mark(j.pos, { r: 1.5 }); } } }
+  if (DONE.has('auto') && G.player.vehicle?.type === 'auto' && !G.mission && G.heat < 2) { start({ id: 'shift', name: 'On duty', sub: 'Get out whenever you like', go: shift, free: 1 }); return; }
   for (const m of G.markers) if (dist2(m.at, G.player.pos) < 2.4 && !G.player.down && G.heat < 3) { G.ui.obj(null); mark(null); start(m.j); break; }
 }
 function start(j) {
-  G.mission = j.id; G.markers = []; G.ui.banner(j.name, '', 2.4); G.sfx('sting', null, .8); let ok = false; G.onFail = () => { stop(); };
-  run((function* () { yield* j.go(); ok = true; })(), () => {
-    G.mission = null; G.onFail = null; G.useHook = null; G.carry = null; G.noCops = 0; G.fastCharge = 0; G.fastCharge = undefined; mark(null); G.ui.timer(null); G.ui.boss(null); clean.forEach(f => f()); clean = []; if (ok) { DONE.add(j.id); G.save?.(); music(G.heat >= 2 ? 'chase' : 'street'); G.sfx('win', null, .9); G.ui.obj(null); G.ui.banner(j.good ?? 'JOB DONE', '', 3); rest = 14; if (DONE.size === JOBS.length) G.later(6, () => { G.ui.banner('THAT IS THE WHOLE STORY', 'The city is still yours. More people are moving in.', 4); }); } else { G.ui.obj(j.name, 'Failed. Go back to the light to try again'); mark(j.pos, { r: 1.5 }); G.later(9, () => { if (!G.mission) { G.ui.obj(null); mark(null); } }); if (G.heat < 2) music('street'); } });
+  G.mission = j.id; G.markers = []; G.ui.banner(j.name, j.sub ?? '', 2.6); G.sfx('sting', null, .8); let ok = false; G.onFail = () => { stop(); };
+  run((function* () { yield* j.go(j); ok = true; })(), () => {
+    G.mission = null; G.onFail = null; G.useHook = null; G.carry = null; G.noCops = 0; G.fastCharge = 0; G.fastCharge = undefined; mark(null); G.ui.timer(null); G.ui.boss(null); clean.forEach(f => f()); clean = []; if (j.free) { G.ui.obj(null); music(G.heat >= 2 ? 'chase' : 'street'); rest = 5; return; } if (ok) { DONE.add(j.id); G.save?.(); music(G.heat >= 2 ? 'chase' : 'street'); G.sfx('win', null, .9); G.ui.obj(null); G.ui.banner(j.good ?? 'JOB DONE', '', 3); rest = 11; if (DONE.size === 3) G.later(16, () => { if (!G.mission && !G.own?.dhol) on('friend', 'shop', { pr: 5, force: 1, over: 0 }); }); if (DONE.size === JOBS.length) G.later(6, () => { G.ui.banner('THAT IS THE WHOLE STORY', 'The city is still yours. More people are moving in.', 4); }); } else { G.ui.obj(j.name, 'Failed. Go back to the light to try again'); mark(j.pos, { r: 1.5 }); G.later(9, () => { if (!G.mission) { G.ui.obj(null); mark(null); } }); if (G.heat < 2) music('street'); } });
 }
-let clean = [];
+export let clean = [];
 // 1. steal the golden samosa from a wedding, carry it to the statue
 function* samosaJob() {
   JOBS[0].good = 'STILL CRISPY'; const c = W.spots.wedding, st = V(c.x, 1.02, c.z + 8.2); const m = new THREE.Mesh(W.samosa.geometry, W.samosa.material); m.scale.setScalar(.17); m.castShadow = true; G.scene.add(m); G.dynamic.push(m); clean.push(() => { G.scene.remove(m); }); m.position.copy(st).setY(st.y + .5); const glow = dt => { m.rotation.y = G.time * 1.5; m.position.y = st.y + .45 + Math.sin(G.time * 2) * .08; };
@@ -74,7 +84,7 @@ function* lateJob() {
   while (i < pts.length) { mark(pts[i], { r: 4.4, h: 12 }); G.ui.obj('Five Minutes Away', i === pts.length - 1 ? 'That is his house' : `He is waiting. Allegedly. ${i + 1} of ${pts.length}`); let hit = false; yield dt => { t -= dt ?? .016; G.ui.timer(Math.max(0, t)); if (t <= 0) return true; const q = p.vehicle ? p.vehicle.pos : p.pos; hit = dist2(q, pts[i]) < 6.2; return hit; }; if (t <= 0) { G.sfx('lose', null, .6); G.ui.banner('TOO LATE', 'Somehow you are the late one', 2.4); return yield* fail(); } i++; G.sfx('ok', null, .8); fx.ring(p.pos, 6, '#1fd0bd', .8); }
   G.ui.timer(null); mark(null); G.ui.obj('Five Minutes Away', 'Honk'); G.useHook = () => null; let h = 0; yield () => { if (G.input.pressed.has('horn') || G.input.pressed.has('hit')) h = 1; return h || !p.vehicle; }; G.useHook = null; yield .6; const d = say('b7', { pr: 6 }); yield d + .4; say('mb1', { who: p, pr: 6 }); p.setFace('bored', 3); earn(3000 + Math.round(t) * 50, `${Math.round(t)} seconds early. For nothing`, p.pos, true); G.challenge?.('job', 1); yield 2.6;
 }
-function* fail() { G.later(0, () => { G.onFail?.(); }); yield 5; }
+export function* fail() { G.later(0, () => { G.onFail?.(); }); yield 5; }
 // 3. the loudest man in the city, who grows whenever anybody agrees with him
 function* wrongJob() {
   JOBS[2].good = 'HE WAS WRONG'; const p = G.player, c = W.spots.plaza, w = G.wrong; if (w && !w.gone) { G.removePerson(w); G.wrong = null; } clean.push(() => { G.later(3, () => { const h = V(c.x + 13, 0, c.z + 14); const q = G.wrong = person('m2', h.x, h.z, { cloth: '#ff7a5c', name: 'Loud guy', brain: { mode: 'wrong', home: h, keep: 1 } }); q.kind = 'wrong'; }); });
@@ -96,7 +106,7 @@ function* wrongJob() {
 
 // ---------- things worth trying ----------
 export const DARES = [
-  ['cool', 3, 'Walk away from 3 explosions without looking'], ['float', 12, 'Inflate 12 things in total'], ['fling', 30, 'Fling somebody 30 metres', 1], ['bowl', 5, 'Knock over 5 people using other people'], ['five', 1, 'Relocate 5 people with one explosion'], ['jump', 18, 'Stay airborne for 18 metres in a vehicle', 1], ['cow', 1, 'Give a cow the gift of flight'], ['goal', 1, 'Score on the school football ground'], ['hoop', 1, 'Sink a basket on the school court'], ['bell', 1, 'Ring the school bell'], ['bounce', 8, 'Bounce 5 times in a row on a trampoline', 1], ['lecture', 10, 'Explain economics to 10 people'], ['rage', 1, 'Lose your patience'], ['job', 3, 'Finish all three jobs'],
+  ['cool', 3, 'Walk away from 3 explosions without looking'], ['float', 12, 'Inflate 12 things in total'], ['fling', 30, 'Fling somebody 30 metres', 1], ['bowl', 5, 'Knock over 5 people using other people'], ['five', 1, 'Relocate 5 people with one explosion'], ['jump', 18, 'Stay airborne for 18 metres in a vehicle', 1], ['cow', 1, 'Give a cow the gift of flight'], ['goal', 1, 'Score on the school football ground'], ['hoop', 1, 'Sink a basket on the school court'], ['bell', 1, 'Ring the school bell'], ['bounce', 8, 'Bounce 5 times in a row on a trampoline', 1], ['lecture', 10, 'Explain economics to 10 people'], ['rage', 1, 'Lose your patience'], ['job', 7, 'Finish all seven jobs'], ['six', 3, 'Hit three sixes'], ['dodge', 5, 'Dodge at the last moment, 5 times'], ['combo', 12, 'Land 12 hits in a row', 1], ['dance', 8, 'Make 8 people dance at once', 1], ['fare', 6, 'Drive 6 passengers'], ['chai', 1, 'Settle a police matter over chai'], ['ghost', 1, 'Survive results day without being seen'],
 ];
 const got = {}; export const dareState = got;
 G.challenge = (id, n = 1) => { const d = DARES.find(q => q[0] === id); if (!d || (got[id] ?? 0) >= d[1]) return; got[id] = d[3] ? Math.max(got[id] ?? 0, n) : (got[id] ?? 0) + n; if (got[id] >= d[1]) { G.later(1.2, () => { G.ui.banner('DARE COMPLETE', d[2], 2.6); G.sfx('ok', null, 1); earn(1000, 'Dare', G.player.pos, true); }); G.save?.(); } };
