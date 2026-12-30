@@ -3,7 +3,7 @@
 // hair: sweep | messy | short | side | long | bun | curly | spiky | bald      top: tee | hoodie | kurta | vest | shirt | jacket | puffer
 export const CAST = [
   {
-    id: 'econ', name: 'Lagging Indicator', worst: 'Explains inflation at birthday parties', power: 'inflation', act: 'econ',
+    id: 'mihir', name: 'Mihir', worst: 'Explains inflation at birthday parties', power: 'inflation', act: 'econ',
     powerName: 'Inflation', powerText: 'Everyone nearby swells up and floats away. Then the market corrects.',
     weak: 'Someone being loudly, confidently wrong.', passive: 'nonchalant',
     look: { skin: '#c8925f', hair: 'sweep', hairColor: '#16121a', top: 'puffer', topColor: '#1d1d24', topTrim: '#6d2436', bottom: '#2f3546', shoes: '#f4f1e8', glasses: 'square', h: 1.03, w: 0.98, lids: 0.3, browBig: 1.35, chest: '' },
