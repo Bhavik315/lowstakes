@@ -1,6 +1,7 @@
 // A person: capsule while upright, eleven-body ragdoll when the day goes wrong.
 import { THREE, G, V, clamp, lerp, damp, smooth, wrap, dampAngle, rand, pick, CG, L } from './core.js';
 import { buildHuman, B } from './human.js';
+import { dress, outfit } from './garb.js';
 import { KEYS, zero, acts } from './anim.js';
 import { CL, CI, mix, done, newPose } from './clips.js';
 
@@ -30,8 +31,8 @@ export class Person {
     Object.assign(this, { id: nextId++, model, name: o.name ?? '', cast: o.cast ?? null, kind: o.kind ?? 'ped', style: o.style ?? {}, state: 'stand', yaw: o.yaw ?? 0, size: 1, sizeT: 1, hp: 100,
       move: V(), grounded: true, phase: rand(1), stateT: 0, vel: V(), pos: V().copy(pos), face: o.face ?? 'ok', baseFace: o.face ?? 'ok', faceT: 0, talkT: 0, lookAt: null, act: null, actT: 0, idle: o.idle ?? null, hit: 0, hitK: 0,
       held: null, heldBy: null, vehicle: null, puff: 0, puffT: 0, hard: 13, air: 0, stun: 0, frozen: 0, invuln: 0, flung: null, float: 0, blend: 0, far: 0, tickN: 0, L: newPose(), C: newPose(), wS: 0, wA: 0, wL: 0, cw: 0, raw: 0, up: 0, clip: null, hold: 0, imp: [0, 0, 0, 0], look: [0, 0], fear: 0, seed: Math.random() });
-    this.b = buildHuman(G.models[model], { cloth: o.cloth, low: o.low }); this.mesh = this.b.mesh; this.root = this.b.root; this.tall = this.b.height;
-    G.scene.add(this.mesh);
+    const gb = o.garb === null ? null : outfit(model, o.garb); this.b = buildHuman(G.models[model], { cloth: o.cloth ?? (gb ? '#ffffff' : undefined), low: o.low }); this.mesh = this.b.mesh; this.root = this.b.root; this.tall = this.b.height;
+    G.scene.add(this.mesh); if (gb) dress(this, gb);
     const b = this.b.bones, r = i => b[i].userData.rest; this.leg = { hip: r(B.thighL).y, th: -r(B.shinL).y, sh: -r(B.footL).y, an: 0 };
     this.leg.an = r(B.hips).y + this.leg.hip - this.leg.th - this.leg.sh;           // ankle height when standing straight
     this.sole = this.leg.an > 0 ? this.leg.an : .08; this.P = zero(); this.T = zero(); this.fc = [0, 0, 0, 0, 0]; this.blink = rand(1, 4); this.lean = V(); this.pv = V(); this.eye = [0, 0];
@@ -240,7 +241,7 @@ export class Person {
   }
   sit(x, y, z, yaw) { this.body.setEnabled(false); this.state = 'seat'; this.yaw = yaw; this.pos.set(x, y, z); (this.rootPos ??= V()).set(x, y - this.b.bones[0].userData.rest.y * this.size + .09, z); (this.rootQuat ??= new THREE.Quaternion()).setFromAxisAngle(_v.set(0, 1, 0), yaw); }
   stand() { if (this.state !== 'seat') return; const f = this.fwd; this.teleport(this.pos.x + f.x * .75, Math.max(.16, this.pos.y - .6), this.pos.z + f.z * .75); }
-  lod() { const s = this.b.src, far = this.far > (G.lodD ?? 13); if (far === this.isLow || !s.g.userData.low) return; this.isLow = far; if (far && !s.lowG) { s.lowG = s.g.clone(); s.lowG.setIndex(s.g.userData.low); } this.mesh.geometry = far ? s.lowG : s.g; }
+  lod() { const s = this.b.src, far = this.far > (G.lodD ?? 13); if (far === this.isLow || !s.g.userData.low) return; this.isLow = far; if (far && !s.lowG) { s.lowG = s.g.clone(); s.lowG.setIndex(s.g.userData.low); } this.mesh.geometry = far ? s.lowG : s.g; if (this.garb) this.garb.geometry = this.garb.lods[far ? 1 : 0]; }
   faceUpdate(dt) {
     const b = this.b.bones; if (this.faceT > 0) { this.faceT -= dt; if (this.faceT <= 0) this.face = this.baseFace; }
     if (this.state === 'rag' && this.stateT > 1.2) this.face = this.dead || this.asleep ? 'out' : 'dizzy';
@@ -254,5 +255,5 @@ export class Person {
     this.eye[0] = damp(this.eye[0], ex, 10, dt); for (const i of [B.eyeL, B.eyeR]) b[i].rotation.set(ey, this.eye[0], 0);
     if (this.state === 'rag' || this.blend > 0) return; const hd = b[B.head]; for (let i = B.jaw; i < b.length; i++) { b[i].updateMatrix(); b[i].matrixWorld.multiplyMatrices(hd.matrixWorld, b[i].matrix); }
   }
-  dispose() { if (this.gone) return; if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; } this.dropRag(); if (this.heldBy) this.release(); G.world.removeRigidBody(this.body); G.scene.remove(this.mesh); this.mesh.skeleton.dispose(); if (this.mesh.material !== this.b.src.mat) this.mesh.material.dispose(); this.gone = true; }
+  dispose() { if (this.gone) return; if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; } this.dropRag(); if (this.heldBy) this.release(); G.world.removeRigidBody(this.body); G.scene.remove(this.mesh); this.garb?.material.dispose(); this.mesh.skeleton.dispose(); if (this.mesh.material !== this.b.src.mat) this.mesh.material.dispose(); this.gone = true; }
 }

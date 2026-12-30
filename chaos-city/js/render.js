@@ -9,8 +9,8 @@ float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.1;
 // Looks for the time of day. Colours are linear light.
 const C = (r, g, b) => new THREE.Vector3(r, g, b);
 export const TIMES = {
-  golden: { el: 21, az: 306, sun: C(1, .68, .40), sunI: 5.6, zen: C(.10, .20, .43), hor: C(1.05, .60, .34), gnd: C(.15, .115, .09), cloud: C(1.25, .78, .55), haze: C(.80, .50, .33), hazeD: .0020, exp: 1.34, env: 1.12, night: 0, wet: .55, stars: 0, sat: 1.08, con: 1.06 },
-  day: { el: 52, az: 210, sun: C(1, .93, .82), sunI: 4.6, zen: C(.13, .30, .72), hor: C(.62, .74, .92), gnd: C(.2, .18, .16), cloud: C(1.25, 1.22, 1.2), haze: C(.58, .67, .80), hazeD: .0011, exp: 1.22, env: 1.0, night: 0, wet: .22, stars: 0, sat: 1.05, con: 1.05 },
+  golden: { el: 31, az: 312, sun: C(1, .76, .50), sunI: 6.0, zen: C(.075, .22, .60), hor: C(1.02, .74, .52), gnd: C(.19, .16, .14), cloud: C(1.3, .92, .74), haze: C(.66, .58, .56), hazeD: .0012, exp: 1.42, env: 1.3, night: 0, wet: .4, stars: 0, sat: 1.24, con: 1.05 },
+  day: { el: 50, az: 38, sun: C(1, .95, .86), sunI: 5.4, zen: C(.07, .24, .78), hor: C(.55, .74, 1.0), gnd: C(.22, .2, .18), cloud: C(1.35, 1.33, 1.32), haze: C(.52, .66, .86), hazeD: .0009, exp: 1.3, env: 1.15, night: 0, wet: .15, stars: 0, sat: 1.2, con: 1.06 },
   night: { el: 38, az: 150, sun: C(.42, .55, 1), sunI: .42, zen: C(.006, .010, .024), hor: C(.050, .040, .055), gnd: C(.02, .018, .02), cloud: C(.045, .040, .050), haze: C(.055, .045, .060), hazeD: .0042, exp: 1.9, env: 1.6, night: 1, wet: 1, stars: 1, sat: 1.12, con: 1.08 },
 };
 export const sky = { fill: { value: C(.2, .17, .15) }, sunDir: V(0, 1, 0), t: null, night: { value: 0 }, wet: { value: .5 }, time: { value: 0 }, refl: { value: null }, reflOn: { value: 0 }, res: { value: new THREE.Vector2() } };
@@ -75,7 +75,7 @@ vec3 aces(vec3 v){ v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.0156
 void main(){ vec2 q=vUv-.5; float r2=dot(q*vec2(asp,1.),q*vec2(asp,1.)); vec2 o=q*r2*ca*14.; vec3 c=vec3(texture2D(t,vUv-o).r,texture2D(t,vUv).g,texture2D(t,vUv+o).b); c+=texture2D(tB,vUv).rgb*.055; c*=ex*tint; c=aces(c*1.12);
  c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,sat); c=mix(vec3(.46),c,con); c+=mix(vec3(-.012,.004,.020),vec3(.018,.006,-.014),smoothstep(.1,.8,l));
  c*=1.-vig*smoothstep(.18,1.05,r2*1.35); c=mix(c,c*vec3(1.1,.35,.3),danger*smoothstep(.1,.7,r2)); c+=(h12(gl_FragCoord.xy+fract(time)*311.)-.5)*.028; gl_FragColor=vec4(clamp(c,0.,1.)*(1.-fade),1.); }`, { t: null, tB: null, ex: 1, sat: 1, con: 1, ca: .00016, vig: .3, fade: 0, time: 0, danger: 0, asp: 1, tint: V(1, 1, 1) });
-  setQuality(G.quality ?? 'high'); setTime('golden');
+  setQuality(G.quality ?? 'high'); setTime('day');
 }
 
 export function setQuality(q) {
@@ -93,7 +93,7 @@ export function resize(force) {
 }
 
 export function setTime(name) {
-  const t = sky.t = TIMES[name]; G.tod = name; sky.fill0 = { golden: C(.24, .20, .175), day: C(.16, .165, .18), night: C(.018, .018, .024) }[name]; sky.fill.value.copy(sky.fill0); const e = t.el * Math.PI / 180, a = t.az * Math.PI / 180; sky.sunDir.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a));
+  const t = sky.t = TIMES[name]; G.tod = name; sky.fill0 = { golden: C(.30, .275, .28), day: C(.21, .22, .245), night: C(.018, .018, .024) }[name]; sky.fill.value.copy(sky.fill0); const e = t.el * Math.PI / 180, a = t.az * Math.PI / 180; sky.sunDir.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a));
   const u = R.sky.uniforms; u.zen.value.copy(t.zen); u.hor.value.copy(t.hor); u.gnd.value.copy(t.gnd); u.cloud.value.copy(t.cloud); u.sun.value.copy(t.sun).multiplyScalar(t.night ? .12 : 1); u.stars.value = t.stars;
   R.sun.color.setRGB(t.sun.x, t.sun.y, t.sun.z); R.sun.intensity = t.sunI; sky.night.value = t.night; sky.wet.value = t.wet; film.exposure = t.exp; film.sat = t.sat; G.scene.environmentIntensity = t.env; R.envDirty = 2;
 }
@@ -122,7 +122,7 @@ export function render(dt) {
   r.setRenderTarget(rt.scene); r.clear(); r.render(s, c);
   const D = rt.scene.depthTexture;
   if (o.ao) { const u = R.ao.uniforms; u.tD.value = D; u.iP.value.copy(c.projectionMatrixInverse); u.px.value.set(1 / W, 1 / H); u.ps.value = .5 / Math.tan(c.fov * Math.PI / 360); draw(R.ao, rt.a); const b = R.aob.uniforms; b.tA.value = rt.a.texture; b.dir.value.set(2 / W, 0); draw(R.aob, rt.b); b.tA.value = rt.b.texture; b.dir.value.set(0, 2 / H); draw(R.aob, rt.a); }
-  { const u = R.comp.uniforms; ivp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (R.fresh || G.cut) { pvp.copy(ivp); R.fresh = false; G.cut = false; } u.pVP.value.copy(pvp); pvp.copy(ivp); u.iVP.value.copy(ivp).invert(); u.tC.value = rt.scene.texture; u.tD.value = D; u.tA.value = rt.a?.texture ?? null; u.ao.value = o.ao ? .92 : 0; u.cp.value.copy(c.position); u.haze.value.copy(t.haze); u.sun.value.copy(t.sun); u.hd.value = t.hazeD; u.night.value = t.night; u.near.value = film.near; { const z = film.near + .4; u.zt.value = (c.far - c.near * c.far / z) / (c.far - c.near); } u.bk.value = o.blur && dt > 0 ? clamp(.016 / dt, .3, 1) * .75 * (film.blurK || .5) : 0;
+  { const u = R.comp.uniforms; ivp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (R.fresh || G.cut) { pvp.copy(ivp); R.fresh = false; G.cut = false; } u.pVP.value.copy(pvp); pvp.copy(ivp); u.iVP.value.copy(ivp).invert(); u.tC.value = rt.scene.texture; u.tD.value = D; u.tA.value = rt.a?.texture ?? null; u.ao.value = o.ao ? .78 : 0; u.cp.value.copy(c.position); u.haze.value.copy(t.haze); u.sun.value.copy(t.sun); u.hd.value = t.hazeD; u.night.value = t.night; u.near.value = film.near; { const z = film.near + .4; u.zt.value = (c.far - c.near * c.far / z) / (c.far - c.near); } u.bk.value = o.blur && dt > 0 ? clamp(.016 / dt, .3, 1) * .75 * (film.blurK || .5) : 0;
     _u.copy(c.position).addScaledVector(sky.sunDir, 400).project(c); u.sunUV.value.set(_u.x * .5 + .5, _u.y * .5 + .5); u.sunVis.value = !t.night && _u.z < 1 && Math.abs(_u.x) < 1.6 && Math.abs(_u.y) < 1.6 ? 1 : 0; draw(R.comp, rt.comp); }
   let src = rt.comp; bl.forEach((b, i) => { const u = R.down.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; draw(R.down, b); src = b; });
   const ac = r.autoClear; r.autoClear = false; for (let i = bl.length - 1; i > 0; i--) { const u = R.up.uniforms; u.t.value = bl[i].texture; u.px.value.set(1 / bl[i].width, 1 / bl[i].height); draw(R.up, bl[i - 1]); } r.autoClear = ac;

@@ -26,17 +26,18 @@ export function decode(buf) {
 // Region 1 = cloth, 0 = skin, 2 = hair, 3 = shoes, 4 = eyes, 5 = brows/lashes, 6 = gloss plastic (glasses), 7 = puffer nylon
 export function humanMaterial(map, nmap, o = {}) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: o.env ?? 1 });
-  m.userData.u = { nMap: { value: nmap }, cloth: { value: new THREE.Color(o.cloth ?? '#fff') }, hurt: { value: 0 }, wet: { value: 0 } };
+  m.userData.u = { nMap: { value: nmap }, cloth: { value: new THREE.Color(o.cloth ?? '#fff') }, hurt: { value: 0 }, wet: { value: 0 }, bald: { value: 0 }, legC: { value: new THREE.Color('#fff') }, legY: { value: -9 }, legS: { value: 9 } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.u); s.uniforms.uFill = sky.fill; lamps(s);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mat; varying float vMat;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMat=mat;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mat; varying float vMat,vRY;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMat=mat; vRY=position.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying float vMat; uniform vec3 uFill; uniform sampler2D nMap; uniform vec3 cloth; float gSkin; float gMat;
+varying float vMat,vRY; uniform vec3 uFill,legC; uniform float bald,legY,legS; uniform sampler2D nMap; uniform vec3 cloth; float gSkin; float gMat;
 float hN(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);} float vN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hN(i),hN(i+vec2(1,0)),f.x),mix(hN(i+vec2(0,1)),hN(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <map_fragment>', `gMat=floor(vMat+.5); gSkin=gMat<.5?1.:0.;
 vec4 tx=texture2D(map,vMapUv); diffuseColor.rgb*=tx.rgb;
+if(gMat==2.&&bald>.5) discard;
 if(gMat==2.||gMat==5.){ float al=texture2D(map,vMapUv+(gMat==2.?vec2(512./1792.,0.):vec2(0.,-.25))).g; if(al<(gMat==2.?.42:.3)) discard; diffuseColor.rgb*=gMat==2.?mix(.55,1.,al):1.; }
-if(gMat==1.) diffuseColor.rgb*=cloth; if(gMat==6.) diffuseColor.rgb=vec3(.012); if(gMat==7.) diffuseColor.rgb=vec3(.0125,.0128,.0145); if(gMat==8.) diffuseColor.rgb=vec3(.2);`)
+if(gMat==1.) diffuseColor.rgb=vRY<legY?legC*(.72+.28*min(1.,dot(tx.rgb,vec3(.6)))):diffuseColor.rgb*cloth; if(gMat<.5&&vRY<legY&&vRY>legS) diffuseColor.rgb=legC*.9; if(gMat==6.) diffuseColor.rgb=vec3(.012); if(gMat==7.) diffuseColor.rgb=vec3(.0125,.0128,.0145); if(gMat==8.) diffuseColor.rgb=vec3(.2);`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=gMat<.5?.5:gMat==1.?.88:gMat==2.?.46:gMat==3.?.5:gMat==4.?.04:gMat==6.?.12:gMat==7.?.4:gMat==8.?.25:.8;
 if(gMat<.5) roughnessFactor+=.22*(.5-dot(tx.rgb,vec3(.333)));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -50,7 +51,7 @@ if(gMat==1.){ vec2 nu=vec2(vMapUv.x*1792./768.,(vMapUv.y-.25)/.75); vec3 mn=text
 outgoingLight+=diffuseColor.rgb*uFill*(.3+.7*saturate(dot(normal,normalize(vViewPosition))));
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'human6'; return m;
+  m.customProgramCacheKey = () => 'human8'; return m;
 }
 
 // the page host serves no raw binary files, so meshes travel as base64 text inside JSON
